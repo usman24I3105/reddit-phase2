@@ -1,0 +1,38 @@
+# PythonAnywhere Compatible Requirements
+# Use this file for deployment on PythonAnywhere
+
+# Core FastAPI dependencies
+fastapi>=0.104.1
+uvicorn[standard]>=0.24.0
+pydantic>=2.0.0
+python-multipart>=0.0.6
+
+# Django (required by the app)
+django>=4.2.2
+djangorestframework>=3.14.0
+
+# Database
+SQLAlchemy>=2.0.23
+alembic>=1.12.1
+
+# Reddit API
+praw>=7.7.0
+prawcore>=2.3.0
+
+# Scheduler
+APScheduler>=3.10.4
+
+# Environment variables
+python-dotenv>=1.0.0
+
+# HTTP requests (used by PRAW and other libraries)
+requests>=2.31.0
+urllib3>=2.0.0
+certifi>=2023.5.7
+
+# Utilities
+python-dateutil>=2.8.2
+pytz>=2023.3
+
+# Type hints
+typing_extensions>=4.8.0

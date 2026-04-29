@@ -20,8 +20,8 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/keywords", tags=["keywords"])
-analytics_router = APIRouter(prefix="/analytics", tags=["analytics"])
+router = APIRouter(prefix="/api/keywords", tags=["keywords"])
+analytics_router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 
 # ─────────────────────────────────────────────────────────────────────────────

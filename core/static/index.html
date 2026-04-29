@@ -12,11 +12,35 @@
             <div class="loader-large"></div>
         </div>
     </div>
-    <script src="/static/js/auth.js?v=2"></script>
-    <script src="/static/js/api.js?v=2"></script>
-    <script src="/static/js/router.js?v=2"></script>
-    <script src="/static/js/components.js?v=2"></script>
-    <script src="/static/js/app.js?v=2"></script>
+    <script src="/static/js/auth.js?v=6"></script>
+    <script src="/static/js/api.js?v=6"></script>
+    <script src="/static/js/router.js?v=6"></script>
+    <script src="/static/js/components.js?v=6"></script>
+    <script src="/static/js/app.js?v=6"></script>
+    <script>
+        // Check authentication on page load and redirect accordingly
+        // Wait for auth.js to load first
+        window.addEventListener('load', () => {
+            if (typeof auth !== 'undefined' && auth.isAuthenticated) {
+                if (auth.isAdmin()) {
+                    // If admin is authenticated, redirect to admin panel
+                    if (!window.location.pathname.includes('admin-panel')) {
+                        window.location.href = '/admin-panel';
+                    }
+                } else {
+                    // If worker is authenticated, go to dashboard
+                    if (!window.location.hash || window.location.hash === '#/' || window.location.hash === '') {
+                        window.location.hash = '#/dashboard';
+                    }
+                }
+            } else {
+                // Not authenticated, go to login
+                if (!window.location.hash || window.location.hash === '#/' || window.location.hash === '') {
+                    window.location.hash = '#/login';
+                }
+            }
+        });
+    </script>
 </body>
 </html>
 

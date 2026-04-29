@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from typing import Optional
 import secrets
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 class LoginRequest(BaseModel):

@@ -1,8 +1,5 @@
-/**
- * Main Application
- */
+let aiReplyCache = {};
 
-// Page implementations
 const pages = {
     login: () => {
         const app = document.getElementById('app');
@@ -15,11 +12,11 @@ const pages = {
                                 <span class="text-reddit-orange font-bold text-2xl">R</span>
                             </div>
                         </div>
-                        <h2 class="text-4xl font-extrabold text-white mb-2">Worker Dashboard</h2>
-                        <p class="text-orange-100 text-sm">Sign in to manage Reddit posts</p>
+                        <h2 class="text-4xl font-extrabold text-white mb-2">Reddit Crawler</h2>
+                        <p class="text-orange-100 text-sm">Sign in to access your dashboard</p>
                     </div>
                     <div class="bg-white rounded-lg shadow-2xl p-8 animate-slide-up">
-                        <form id="login-form" class="space-y-6">
+                        <form id="login-form" class="space-y-6" method="POST" action="javascript:void(0);">
                             <div id="login-error"></div>
                             <div class="space-y-4">
                                 <div>
@@ -32,7 +29,7 @@ const pages = {
                                         type="email"
                                         required
                                         class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-reddit-orange"
-                                        placeholder="Enter your email"
+                                        placeholder="admin@redditcrawler.com or worker@example.com"
                                     />
                                 </div>
                                 <div>
@@ -58,8 +55,12 @@ const pages = {
                                     <span id="login-text">Sign in</span>
                                 </button>
                             </div>
-                            <div class="text-center">
-                                <p class="text-xs text-gray-500">Use any email and password for development</p>
+                            <div class="border-t pt-4 mt-4">
+                                <p class="text-xs text-gray-600 font-semibold mb-2">Credentials:</p>
+                                <div class="text-xs text-gray-500 space-y-1">
+                                    <p><strong>Admin:</strong> admin@redditcrawler.com / admin123</p>
+                                    <p><strong>Worker:</strong> worker@example.com / any password</p>
+                                </div>
                             </div>
                         </form>
                     </div>
@@ -82,13 +83,12 @@ const pages = {
                 const email = document.getElementById('email').value;
                 const password = document.getElementById('password').value;
                 const result = await api.login(email, password);
-                auth.login(result.token, result.worker_id);
-                router.navigate('/dashboard');
+                
+                auth.login(result.token, result.user_id, result.role, result.redirect);
             } catch (err) {
                 errorDiv.appendChild(components.createErrorMessage(
                     err.message || 'Login failed. Please try again.'
                 ));
-            } finally {
                 submitBtn.disabled = false;
                 loginText.textContent = 'Sign in';
             }
@@ -127,22 +127,27 @@ const pages = {
                     </div>
                 </header>
                 <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                    <!-- Info Box -->
+                    <div class="mb-4 bg-blue-50 border-l-4 border-blue-500 p-4 rounded">
+                        <p class="text-sm text-blue-800">
+                            <strong>How it works:</strong> 
+                            <span class="badge badge-pending" style="font-size:0.7em;">⏳ Pending</span> = New post awaiting review • 
+                            <span class="badge badge-replied" style="font-size:0.7em;">✅ Replied</span> = Already responded
+                        </p>
+                    </div>
                     <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                        <div class="flex items-center gap-4">
-                            <div class="flex gap-2">
+                        <div class="flex items-center gap-4 flex-wrap">
+                            <div class="flex gap-2 flex-wrap">
                                 <button id="filter-all" class="filter-btn active">
                                     All (<span id="count-all">0</span>)
                                 </button>
                                 <button id="filter-pending" class="filter-btn">
                                     Pending (<span id="count-pending">0</span>)
                                 </button>
-                                <button id="filter-in-progress" class="filter-btn">
-                                    In Progress (<span id="count-in-progress">0</span>)
-                                </button>
                             </div>
-                            <button id="trigger-crawler-btn" class="reddit-button reddit-button-primary">
-                                🔍 Run Crawler
-                            </button>
+                            <select id="crawl-run-filter" class="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-reddit-orange text-sm">
+                                <option value="">All Crawl Runs</option>
+                            </select>
                         </div>
                         <div id="refreshing-indicator" class="hidden flex items-center gap-2 text-sm text-gray-600">
                             <div class="w-4 h-4 border-2 border-reddit-orange border-t-transparent rounded-full animate-spin"></div>
@@ -161,6 +166,25 @@ const pages = {
 
         let currentFilter = 'all';
         let posts = [];
+        let currentCrawlId = null;
+
+        const loadCrawlHistory = async () => {
+            try {
+                const data = await api.getCrawlHistory(100);
+                const select = document.getElementById('crawl-run-filter');
+                select.innerHTML = '<option value="">All Crawl Runs</option>';
+                
+                (data.crawl_runs || []).forEach(run => {
+                    const option = document.createElement('option');
+                    option.value = run.id;
+                    const date = new Date(run.started_at).toLocaleDateString();
+                    option.textContent = `Crawl #${run.id} - ${date} (${run.total_saved || 0} posts)`;
+                    select.appendChild(option);
+                });
+            } catch (err) {
+                console.error('Error loading crawl history:', err);
+            }
+        };
 
         const updateFilterButtons = () => {
             document.querySelectorAll('[id^="filter-"]').forEach(btn => {
@@ -176,11 +200,9 @@ const pages = {
         const updateCounts = () => {
             const allCount = posts.length;
             const pendingCount = posts.filter(p => p.status === 'pending').length;
-            const inProgressCount = posts.filter(p => p.status === 'in_progress').length;
             
             document.getElementById('count-all').textContent = allCount;
             document.getElementById('count-pending').textContent = pendingCount;
-            document.getElementById('count-in-progress').textContent = inProgressCount;
         };
 
         const renderPosts = () => {
@@ -218,7 +240,6 @@ const pages = {
             });
         };
 
-        // Fetch posts function
         const fetchPosts = async () => {
             const container = document.getElementById('posts-container');
             const errorContainer = document.getElementById('error-container');
@@ -230,7 +251,8 @@ const pages = {
 
             try {
                 const status = currentFilter === 'all' ? null : currentFilter.replace('-', '_');
-                posts = await api.getPosts(status);
+                const crawlId = currentCrawlId || null;
+                posts = await api.getPosts(status, null, null, crawlId);
                 updateCounts();
                 renderPosts();
             } catch (err) {
@@ -243,8 +265,6 @@ const pages = {
             }
         };
 
-
-        // Filter buttons
         document.getElementById('filter-all').addEventListener('click', () => {
             currentFilter = 'all';
             updateFilterButtons();
@@ -257,47 +277,22 @@ const pages = {
             fetchPosts();
         });
 
-        document.getElementById('filter-in-progress').addEventListener('click', () => {
-            currentFilter = 'in_progress';
-            updateFilterButtons();
+        document.getElementById('crawl-run-filter').addEventListener('change', (e) => {
+            currentCrawlId = e.target.value ? parseInt(e.target.value) : null;
             fetchPosts();
         });
 
-        // Refresh button
         document.getElementById('refresh-btn').addEventListener('click', fetchPosts);
 
-        // Logout button
+        loadCrawlHistory();
+
         document.getElementById('logout-btn').addEventListener('click', () => {
             auth.logout();
             router.navigate('/login');
         });
 
-        // Crawler trigger button - simple backend call
-        document.getElementById('trigger-crawler-btn').addEventListener('click', async () => {
-            const btn = document.getElementById('trigger-crawler-btn');
-            btn.disabled = true;
-            btn.textContent = '⏳ Starting...';
-            
-            try {
-                const result = await api.triggerCrawler(12); // Default 12 hours
-                components.showNotification('Crawler started! Posts will appear shortly.', 'success');
-                
-                // Auto-refresh after 10 seconds
-                setTimeout(() => {
-                    fetchPosts();
-                }, 10000);
-            } catch (err) {
-                components.showNotification('Failed to start crawler: ' + err.message, 'error');
-            } finally {
-                btn.disabled = false;
-                btn.textContent = '🔍 Run Crawler';
-            }
-        });
 
-        // Store fetchPosts globally for refresh
         window.fetchPosts = fetchPosts;
-
-        // Initial load
         fetchPosts();
     },
 
@@ -339,7 +334,6 @@ const pages = {
             const errorContainer = document.getElementById('error-container');
             
             try {
-                // Try to find post in different statuses
                 let foundPost = null;
                 try {
                     const pending = await api.getPosts('pending', null, 1000);
@@ -350,13 +344,6 @@ const pages = {
                     try {
                         const all = await api.getPosts(null, null, 1000);
                         foundPost = all.find(p => p.reddit_post_id === postId);
-                    } catch (e) {}
-                }
-                
-                if (!foundPost) {
-                    try {
-                        const inProgress = await api.getPosts('in_progress', null, 1000);
-                        foundPost = inProgress.find(p => p.reddit_post_id === postId);
                     } catch (e) {}
                 }
                 
@@ -416,17 +403,22 @@ const pages = {
             
             try {
                 console.log(`Fetching comments for post ${postId}, fetchFromReddit: ${fetchFromReddit}`);
-                comments = await api.getComments(postId, 50, fetchFromReddit);
-                console.log(`Received ${comments.length} comments:`, comments);
+                const commentsData = await api.getComments(postId, 50, fetchFromReddit);
                 
-                if (!Array.isArray(comments)) {
-                    console.error('Comments is not an array:', comments);
-                    throw new Error('Invalid response format: comments is not an array');
+                if (Array.isArray(commentsData)) {
+                    comments = commentsData;
+                } else if (commentsData && Array.isArray(commentsData.comments)) {
+                    comments = commentsData.comments;
+                } else if (commentsData && Array.isArray(commentsData.data)) {
+                    comments = commentsData.data;
+                } else {
+                    comments = [];
                 }
+                
+                console.log(`Received ${comments.length} comments:`, comments);
                 
                 showComments = true;
                 renderComments();
-                // Update the last updated time if the element exists
                 const lastUpdated = document.querySelector('.comments-last-updated');
                 if (lastUpdated) {
                     lastUpdated.textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
@@ -521,7 +513,7 @@ const pages = {
 
             const container = document.getElementById('post-container');
             const workerId = auth.getWorkerId();
-            const canReply = post.status === 'in_progress' && post.assigned_to === workerId;
+            const canReply = post.status === 'pending' || (post.assigned_to === workerId);
             const isAssigned = post.assigned_to === workerId;
 
             container.innerHTML = `
@@ -571,8 +563,8 @@ const pages = {
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 mb-6 flex-wrap">
-                                <span class="badge ${post.status === 'pending' ? 'badge-pending' : post.status === 'in_progress' ? 'badge-in-progress' : 'badge-replied'}">
-                                    ${post.status === 'pending' ? '⏳ Pending' : post.status === 'in_progress' ? '🔄 In Progress' : '✅ Replied'}
+                                <span class="badge ${post.status === 'pending' ? 'badge-pending' : 'badge-replied'}">
+                                    ${post.status === 'pending' ? '⏳ Pending' : '✅ Replied'}
                                 </span>
                                 ${post.assigned_to ? `
                                     <span class="badge" style="background-color: #e0e7ff; color: #3730a3;">
@@ -630,6 +622,20 @@ const pages = {
                                     ${showComments ? '' : ''}
                                 </div>
                             </div>
+                            <div class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                <h3 class="text-sm font-semibold text-gray-700 mb-3">📋 Classify This Post</h3>
+                                <div class="flex flex-wrap gap-2 mb-3">
+                                    <button id="classify-dm-btn" class="classification-btn classify-btn-dm" ${post.reply_status === 'send_dm' ? 'disabled' : ''}>
+                                        🟢 Send DM
+                                    </button>
+                                    <button id="classify-comment-btn" class="classification-btn classify-btn-comment" ${post.reply_status === 'send_comment' ? 'disabled' : ''}>
+                                        🟡 Send Comment
+                                    </button>
+                                    <button id="classify-skip-btn" class="classification-btn classify-btn-skip" ${post.reply_status === 'not_interesting' ? 'disabled' : ''}>
+                                        🔴 Not Interesting
+                                    </button>
+                                </div>
+                            </div>
                             <div class="flex gap-3 pt-4 border-t border-gray-200">
                                 ${!isAssigned && post.status === 'pending' ? `
                                     <button id="assign-btn" class="reddit-button reddit-button-primary">
@@ -658,7 +664,7 @@ const pages = {
                     btn.textContent = 'Assigning...';
                     try {
                         await api.assignPost(postId, workerId);
-                        await fetchPost(); // Refresh post
+                        await fetchPost();
                     } catch (err) {
                         alert(err.message || 'Failed to assign post');
                     } finally {
@@ -686,13 +692,124 @@ const pages = {
                 document.getElementById('refresh-comments-icon-btn').addEventListener('click', () => fetchComments(true));
             }
 
+            if (document.getElementById('classify-dm-btn')) {
+                document.getElementById('classify-dm-btn').addEventListener('click', async () => {
+                    await classifyPost('send_dm');
+                    // After classification, show reply form
+                    setTimeout(() => {
+                        renderReplyFormWithClassification('send_dm');
+                    }, 500);
+                });
+            }
+
+            if (document.getElementById('classify-comment-btn')) {
+                document.getElementById('classify-comment-btn').addEventListener('click', async () => {
+                    await classifyPost('send_comment');
+                    // After classification, show reply form
+                    setTimeout(() => {
+                        renderReplyFormWithClassification('send_comment');
+                    }, 500);
+                });
+            }
+
+            if (document.getElementById('classify-skip-btn')) {
+                document.getElementById('classify-skip-btn').addEventListener('click', () => classifyPost('not_interesting'));
+            }
+
             if (showComments) {
                 renderComments();
             }
         };
 
-        const renderReplyForm = () => {
+        const classifyPost = async (classification) => {
+            try {
+                const token = localStorage.getItem('auth_token');
+                const response = await fetch(`${window.location.origin}/api/posts/${postId}/classify`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        classification: classification,
+                        worker_id: auth.getWorkerId()
+                    })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to classify post');
+                }
+
+                const labels = { send_dm: 'Send DM', send_comment: 'Send Comment', not_interesting: 'Not Interesting' };
+                components.showNotification(`Post classified as "${labels[classification]}"`, 'success');
+                
+                if (classification === 'send_dm' || classification === 'send_comment') {
+                    const cacheKey = `${postId}_${classification}`;
+                    delete aiReplyCache[cacheKey];
+                }
+                
+                // Update the post object for use in reply form
+                const updatedPost = await api.getPosts(null, null, null, null).then(posts => 
+                    posts.find(p => p.reddit_post_id === postId)
+                );
+                if (updatedPost) {
+                    post = updatedPost;
+                }
+            } catch (err) {
+                console.error('Error classifying post:', err);
+                components.showNotification('Error: ' + err.message, 'error');
+                throw err; // Re-throw so caller knows it failed
+            }
+        };
+
+        const generateAIReply = async (post, classification) => {
+            if (!classification || (classification !== 'send_dm' && classification !== 'send_comment')) {
+                return 'Loading...';
+            }
+            
+            const cacheKey = `${post.reddit_post_id}_${classification}`;
+            if (aiReplyCache[cacheKey]) {
+                return aiReplyCache[cacheKey];
+            }
+            
+            try {
+                const response = await api.generateAIReply(post.reddit_post_id, classification);
+                if (response.reply) {
+                    aiReplyCache[cacheKey] = response.reply;
+                    return response.reply;
+                }
+                return 'Failed to generate reply. Please try again.';
+            } catch (err) {
+                console.error('Error generating AI reply:', err);
+                return `Error: ${err.message || 'Failed to generate reply. Please try again.'}`;
+            }
+        };
+        
+        const loadAIReply = async (post, classification) => {
+            const textarea = document.getElementById('ai-reply-text');
+            if (textarea) {
+                textarea.value = 'Generating AI reply...';
+                textarea.disabled = true;
+                
+                try {
+                    const reply = await generateAIReply(post, classification);
+                    textarea.value = reply;
+                    textarea.disabled = false;
+                } catch (err) {
+                    textarea.value = `Error: ${err.message || 'Failed to generate reply'}`;
+                    textarea.disabled = false;
+                }
+            }
+        };
+
+        const renderReplyForm = (classification = null) => {
+            renderReplyFormWithClassification(classification);
+        };
+
+        const renderReplyFormWithClassification = (classification = null) => {
             const container = document.getElementById('post-container');
+            const replyType = classification === 'send_dm' ? 'DM' : classification === 'send_comment' ? 'Comment' : 'Reply';
             container.innerHTML = `
                 <div class="reddit-card p-6 animate-fade-in">
                     <div class="flex items-center gap-3 mb-6">
@@ -702,20 +819,30 @@ const pages = {
                             </svg>
                         </div>
                         <div>
-                            <h3 class="text-xl font-semibold text-gray-900">Write Your Reply</h3>
-                            <p class="text-sm text-gray-500">Your reply will be posted to Reddit</p>
+                            <h3 class="text-xl font-semibold text-gray-900">Write Your ${replyType}</h3>
+                            <p class="text-sm text-gray-500">Your ${replyType.toLowerCase()} will be posted to Reddit</p>
                         </div>
                     </div>
                     <div id="reply-error"></div>
                     <form id="reply-form">
                         <div class="mb-4">
-                            <label for="comment" class="block text-sm font-medium text-gray-700 mb-2">Your Reply</label>
-                            <textarea id="comment" rows="10" maxlength="10000" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-reddit-orange" placeholder="Write your reply here... You can use Markdown formatting."></textarea>
+                            <label for="comment" class="block text-sm font-medium text-gray-700 mb-2">Your ${replyType}</label>
+                            <textarea id="comment" rows="10" maxlength="10000" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-reddit-orange" placeholder="Write your ${replyType.toLowerCase()} here... You can use Markdown formatting."></textarea>
                             <div class="mt-2 flex justify-between text-xs text-gray-500">
                                 <span id="char-count">0 / 10,000 characters</span>
                                 <span id="char-remaining"></span>
                             </div>
                         </div>
+                        ${classification && (classification === 'send_dm' || classification === 'send_comment') ? `
+                        <div class="mb-4">
+                            <button type="button" id="generate-ai-reply-btn" class="w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                </svg>
+                                <span id="generate-ai-text">🤖 Generate AI ${replyType}</span>
+                            </button>
+                        </div>
+                        ` : ''}
                         <div class="mb-6 p-3 bg-gray-50 rounded-lg text-xs text-gray-600">
                             <p class="font-medium mb-1">Formatting tips:</p>
                             <ul class="list-disc list-inside space-y-1">
@@ -726,7 +853,7 @@ const pages = {
                         </div>
                         <div class="flex gap-3">
                             <button type="submit" id="submit-reply" class="flex-1 reddit-button reddit-button-primary disabled:opacity-50 disabled:cursor-not-allowed">
-                                <span id="submit-text">Submit Reply</span>
+                                <span id="submit-text">Submit ${replyType}</span>
                             </button>
                             <button type="button" id="cancel-reply" class="reddit-button reddit-button-secondary">
                                 Cancel
@@ -756,6 +883,41 @@ const pages = {
                 submitBtn.disabled = !textarea.value.trim();
             });
 
+            // Generate AI Reply button
+            if (document.getElementById('generate-ai-reply-btn')) {
+                document.getElementById('generate-ai-reply-btn').addEventListener('click', async () => {
+                    const btn = document.getElementById('generate-ai-reply-btn');
+                    const btnText = document.getElementById('generate-ai-text');
+                    const originalText = btnText.textContent;
+                    
+                    btn.disabled = true;
+                    btnText.textContent = 'Generating...';
+                    textarea.disabled = true;
+                    textarea.value = 'Generating AI reply...';
+                    
+                    try {
+                        const reply = await generateAIReply(post, classification);
+                        if (reply && !reply.startsWith('Error:')) {
+                            textarea.value = reply;
+                            textarea.disabled = false;
+                            components.showNotification('AI reply generated! You can edit it before submitting.', 'success');
+                        } else {
+                            textarea.value = '';
+                            textarea.disabled = false;
+                            components.showNotification('Failed to generate AI reply. Please try again or write manually.', 'error');
+                        }
+                    } catch (err) {
+                        console.error('Error generating AI reply:', err);
+                        textarea.value = '';
+                        textarea.disabled = false;
+                        components.showNotification('Failed to generate AI reply. Please try again or write manually.', 'error');
+                    } finally {
+                        btn.disabled = false;
+                        btnText.textContent = originalText;
+                    }
+                });
+            }
+
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 errorDiv.innerHTML = '';
@@ -778,7 +940,8 @@ const pages = {
                     ));
                 } finally {
                     submitBtn.disabled = false;
-                    submitText.textContent = 'Submit Reply';
+                    const replyType = classification === 'send_dm' ? 'DM' : classification === 'send_comment' ? 'Comment' : 'Reply';
+                    submitText.textContent = `Submit ${replyType}`;
                 }
             });
 
@@ -791,12 +954,10 @@ const pages = {
     },
 };
 
-// Initialize router
 router.register('/login', pages.login);
 router.register('/dashboard', pages.dashboard);
 router.register('/posts/:postId', pages.postDetail);
 
-// Check authentication on route change
 const originalHandleRoute = router.handleRoute.bind(router);
 router.handleRoute = function() {
     const hash = window.location.hash.slice(1) || '/dashboard';
@@ -806,20 +967,34 @@ router.handleRoute = function() {
         router.navigate('/login');
         return;
     }
+    
     if (path === '/login' && auth.isAuthenticated) {
+        if (auth.isAdmin()) {
+            window.location.href = '/admin-panel';
+        } else {
+            router.navigate('/dashboard');
+        }
+        return;
+    }
+    
+    if (auth.isAdmin() && path !== '/login') {
+        window.location.href = '/admin-panel';
+        return;
+    }
+    
+    if (auth.isWorker() && path.startsWith('/admin')) {
         router.navigate('/dashboard');
         return;
     }
+    
     originalHandleRoute();
 };
 
-// Initialize app
 document.addEventListener('DOMContentLoaded', () => {
     const loadingScreen = document.getElementById('loading-screen');
     if (loadingScreen) {
         loadingScreen.remove();
     }
-    // Handle initial route - if no hash, default to dashboard
     if (!window.location.hash || window.location.hash === '#') {
         window.location.hash = '#/dashboard';
     }

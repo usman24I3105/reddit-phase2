@@ -12,7 +12,7 @@ import threading
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/crawler", tags=["crawler"])
+router = APIRouter(prefix="/api/crawler", tags=["crawler"])
 
 
 class CrawlerRequest(BaseModel):

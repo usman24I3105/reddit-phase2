@@ -75,6 +75,14 @@ class FilterConfig:
     # Optional score weighting
     USE_SCORE_WEIGHTING = os.getenv('USE_SCORE_WEIGHTING', 'false').lower() == 'true'
     SCORE_WEIGHT = float(os.getenv('SCORE_WEIGHT', '1.0'))
+    
+    # Relevance score threshold (0-100)
+    # Only posts with relevance_score >= MIN_RELEVANCE_SCORE are saved to database
+    # Recommended values:
+    #   - 25: Balanced (catches most relevant leads)
+    #   - 40: Higher quality (more focused leads)
+    #   - 60: Premium (only the best leads - active buyers)
+    MIN_RELEVANCE_SCORE = float(os.getenv('MIN_RELEVANCE_SCORE', '25'))
 
 
 class StorageConfig:
@@ -95,6 +103,21 @@ class CommentConfig:
     ENABLE_COMMENT_POSTING = os.getenv('ENABLE_COMMENT_POSTING', 'false').lower() == 'true'
     COMMENT_RATE_LIMIT_DELAY = int(os.getenv('COMMENT_RATE_LIMIT_DELAY', '10'))  # seconds
     COMMENT_MAX_RETRIES = int(os.getenv('COMMENT_MAX_RETRIES', '3'))
+
+
+class AIConfig:
+    """AI/OpenAI configuration"""
+    OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
+    ENABLE_AI_ANALYSIS = os.getenv('ENABLE_AI_ANALYSIS', 'true').lower() == 'true'
+    AI_MODEL = os.getenv('AI_MODEL', 'gpt-4o-mini')
+    AI_BATCH_SIZE = int(os.getenv('AI_BATCH_SIZE', '5'))
+    AI_WEIGHT = float(os.getenv('AI_WEIGHT', '0.4'))  # Weight of AI score in final score (0-1)
+
+
+class RapidAPIConfig:
+    """RapidAPI configuration"""
+    RAPIDAPI_KEY = os.getenv('RAPIDAPI_KEY', '')
+    RAPIDAPI_HOST = os.getenv('RAPIDAPI_HOST', 'reddit34.p.rapidapi.com')
 
 
 def get_keywords() -> List[str]:
